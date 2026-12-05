@@ -1,0 +1,78 @@
+# M-VAVE-FM1-EOS: builds the FM-1 firmware on GitHub (no need to install the JieLi compiler yourself).
+#   - by hand: Actions tab > build > Run workflow   -> the .fwsc files are in the run's "Artifacts"
+#   - on a tag vX.Y (e.g. v0.2)                     -> a Release with mvave-fm1-eos-X.Y-fr.fwsc (French)
+#                                                      and mvave-fm1-eos-X.Y-en.fwsc (English)
+name: build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Python packages
+        run: python3 -m pip install Pillow
+
+      - name: Startup animation (assets/splash.gif, .png or .mp4)
+        run: |
+          for f in assets/splash.gif assets/splash.png assets/splash.mp4; do
+            if [ -f "$f" ]; then python3 tools/make_splash.py "$f"; break; fi
+          done
+
+      - name: JieLi compiler (pkgman.jieliapp.com)
+        run: sh tools/get_toolchain.sh
+
+      - name: JieLi AC79 SDK (three of its files go into the package)
+        run: |
+          for i in 1 2 3; do
+            git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
+                https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK && break
+            rm -rf ~/fw-AC79_AIoT_SDK
+            sleep 20
+          done
+          test -d ~/fw-AC79_AIoT_SDK
+
+      - name: Build (development version)
+        if: github.ref_type != 'tag'
+        run: |
+          sh build.sh --lang fr
+          sh build.sh --lang en
+
+      - name: Build (release)
+        if: github.ref_type == 'tag'
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          sh build.sh --release "$V" --lang fr
+          sh build.sh --release "$V" --lang en
+          (cd build && sha256sum mvave-fm1-eos-"$V"-fr.fwsc mvave-fm1-eos-"$V"-en.fwsc > SHA256SUMS)
+
+      - name: Host-mode screen (preview)
+        run: |
+          sh tests/run_host.sh tests/scripts/fm1eos.txt || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mvave-fm1-eos-fwsc
+          path: |
+            build/mvave-fm1-eos*.fwsc
+            build/host/*.png
+          if-no-files-found: error
+
+      - name: Release (tags only)
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/mvave-fm1-eos-*.fwsc
+            build/SHA256SUMS
