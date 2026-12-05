@@ -1,0 +1,2 @@
+Unifont (GNU Unifont, Roman Czyborra, Paul Hardy et al.) : sous-ensemble Latin-1.
+Licence : GPL-2.0-or-later avec l'exception d'embarquement des polices (compatible avec la GPL-3.0 du projet).
